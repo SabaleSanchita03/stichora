@@ -1,7 +1,16 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import API from "../services/api";
 
 function CustomerDashboard() {
+  // Customer profile received from MongoDB
+  const [customer, setCustomer] = useState(null);
+
+  // Loading and error states
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Temporary order data from localStorage
   const [orders] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("stitchora-orders") || "[]");
@@ -10,11 +19,43 @@ function CustomerDashboard() {
     }
   });
 
-  // Get customer information from the latest order
-  const customer = orders.length > 0 ? orders[0].customer : null;
+  // Fetch customer profile from backend
+  useEffect(() => {
+    const fetchCustomerProfile = async () => {
+      try {
+        const token =
+          localStorage.getItem("stitchora-token") ||
+          sessionStorage.getItem("stitchora-token");
 
-  const customerName = customer?.fullName || "Welcome, Customer";
+        if (!token) {
+          setError("Please log in to view your profile.");
+          return;
+        }
 
+        const response = await API.get("/users/profile", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        setCustomer(response.data.user);
+      } catch (error) {
+        setError(
+          error.response?.data?.message ||
+            "Unable to load your profile. Please try again.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchCustomerProfile();
+  }, []);
+
+  // Customer information
+  const customerName = customer?.name || "Customer";
+
+  // Order calculations
   const totalSpent = orders.reduce(
     (total, order) => total + Number(order.total || 0),
     0,
@@ -32,7 +73,7 @@ function CustomerDashboard() {
           </p>
 
           <h1 className="text-3xl md:text-4xl font-bold mb-3">
-            Hello, {customerName.split(" ")[0]}!
+            Hello, {loading ? "..." : customerName.split(" ")[0]}!
           </h1>
 
           <p className="text-gray-200">
@@ -43,6 +84,19 @@ function CustomerDashboard() {
       </section>
 
       <div className="max-w-7xl mx-auto px-6 py-12">
+        {/* Loading and Error Messages */}
+        {loading && (
+          <div className="bg-white rounded-xl p-5 mb-8 text-center text-gray-500">
+            Loading your dashboard...
+          </div>
+        )}
+
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-5 mb-8">
+            {error}
+          </div>
+        )}
+
         {/* Overview Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
           {/* Total Orders */}
@@ -136,11 +190,11 @@ function CustomerDashboard() {
 
                     <div className="flex justify-between items-center">
                       <p className="text-sm text-gray-500">
-                        {order.products.length} product(s)
+                        {order.products?.length || 0} product(s)
                       </p>
 
                       <p className="font-bold text-[#244B3C]">
-                        ₹{Number(order.total).toLocaleString("en-IN")}
+                        ₹{Number(order.total || 0).toLocaleString("en-IN")}
                       </p>
                     </div>
                   </div>
@@ -149,7 +203,7 @@ function CustomerDashboard() {
             )}
           </div>
 
-          {/* Quick Links */}
+          {/* Quick Actions */}
           <div className="bg-white rounded-2xl shadow-sm p-7">
             <h2 className="text-2xl font-bold text-[#244B3C] mb-7">
               Quick Actions
@@ -222,9 +276,9 @@ function CustomerDashboard() {
 
               <Link
                 to="/reviews"
-                className="bg-white border border-[#244B3C] text-[#244B3C] p-4 rounded-lg hover:bg-[#F8F5EF]"
+                className="block bg-white border border-[#244B3C] text-[#244B3C] p-4 rounded-xl hover:bg-[#F8F5EF] transition"
               >
-                Write a Review
+                Write a Review →
               </Link>
             </div>
           </div>
@@ -247,15 +301,12 @@ function CustomerDashboard() {
               favourite fabrics into unique creations.
             </p>
 
-            <button
-              type="button"
-              onClick={() =>
-                alert("Custom transformation requests will be available soon!")
-              }
-              className="bg-[#244B3C] text-white px-8 py-3 rounded-full font-semibold hover:bg-[#C47B5A] transition"
+            <Link
+              to="/custom-request"
+              className="inline-block bg-[#244B3C] text-white px-8 py-3 rounded-full font-semibold hover:bg-[#C47B5A] transition"
             >
               Request a Transformation
-            </button>
+            </Link>
           </div>
         </section>
 
@@ -266,19 +317,21 @@ function CustomerDashboard() {
               Profile Information
             </h2>
 
-            <span className="text-sm text-[#C47B5A] font-semibold">
-              Demo Profile
+            <span className="text-sm text-green-700 font-semibold">
+              {customer ? "Connected to MongoDB" : "Account Information"}
             </span>
           </div>
 
-          {customer ? (
+          {loading ? (
+            <p className="text-gray-500">Loading your profile...</p>
+          ) : error ? (
+            <p className="text-red-600">{error}</p>
+          ) : customer ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
                 <p className="text-sm text-gray-500 mb-1">Full Name</p>
 
-                <p className="font-semibold text-[#292D29]">
-                  {customer.fullName}
-                </p>
+                <p className="font-semibold text-[#292D29]">{customer.name}</p>
               </div>
 
               <div>
@@ -290,22 +343,22 @@ function CustomerDashboard() {
               <div>
                 <p className="text-sm text-gray-500 mb-1">Phone Number</p>
 
-                <p className="font-semibold text-[#292D29]">{customer.phone}</p>
+                <p className="font-semibold text-[#292D29]">
+                  {customer.phone || "Not available"}
+                </p>
               </div>
 
               <div>
-                <p className="text-sm text-gray-500 mb-1">City</p>
+                <p className="text-sm text-gray-500 mb-1">City / Location</p>
 
                 <p className="font-semibold text-[#292D29]">
-                  {customer.city || "Not available"}
+                  {customer.location || "Not available"}
                 </p>
               </div>
             </div>
           ) : (
             <p className="text-gray-500">
-              Your profile information will appear here after you place your
-              first order. Account management will be connected when
-              authentication is implemented.
+              Profile information is currently unavailable.
             </p>
           )}
         </section>

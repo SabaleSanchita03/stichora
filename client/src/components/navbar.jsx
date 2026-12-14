@@ -1,20 +1,72 @@
 import { useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { totalItems } = useCart();
+  const navigate = useNavigate();
 
-  const navLinks = [
+  // Get logged-in user information
+  const storedUser =
+    localStorage.getItem("stitchora-user") ||
+    sessionStorage.getItem("stitchora-user");
+
+  let user = null;
+
+  try {
+    user = storedUser ? JSON.parse(storedUser) : null;
+  } catch {
+    user = null;
+  }
+
+  // Logout function
+  const handleLogout = () => {
+    localStorage.removeItem("stitchora-token");
+    localStorage.removeItem("stitchora-user");
+
+    sessionStorage.removeItem("stitchora-token");
+    sessionStorage.removeItem("stitchora-user");
+
+    setMenuOpen(false);
+    navigate("/login");
+  };
+
+  // Public navigation links
+  const publicLinks = [
     { name: "Home", path: "/" },
     { name: "Shop", path: "/shop" },
     { name: "Artists", path: "/artists" },
     { name: "About Us", path: "/about" },
-    { name: "My Orders", path: "/my-orders" },
-    { name: "Dashboard", path: "/customer-dashboard" },
-    { name: "My Requests", path: "/my-requests" },
-    { name: "Artist Dashboard", path: "/artist-dashboard" },
+  ];
+
+  // Role-based navigation links
+  const roleLinks = {
+    CUSTOMER: [
+      { name: "My Orders", path: "/my-orders" },
+      { name: "Dashboard", path: "/customer-dashboard" },
+      { name: "My Requests", path: "/my-requests" },
+    ],
+
+    ARTIST: [
+      { name: "Artist Dashboard", path: "/artist-dashboard" },
+      { name: "My Products", path: "/artist-products" },
+      { name: "My Orders", path: "/artist-orders" },
+      { name: "Earnings", path: "/artist-earnings" },
+    ],
+
+    ADMIN: [
+      { name: "Admin Dashboard", path: "/admin-dashboard" },
+      { name: "Manage Artists", path: "/admin-artists" },
+      { name: "Manage Products", path: "/admin-products" },
+      { name: "Manage Orders", path: "/admin-orders" },
+    ],
+  };
+
+  // Select links according to the logged-in user's role
+  const navLinks = [
+    ...publicLinks,
+    ...(user ? roleLinks[user.role] || [] : []),
   ];
 
   const linkStyle = ({ isActive }) =>
@@ -62,19 +114,31 @@ function Navbar() {
             )}
           </Link>
 
-          <Link
-            to="/login"
-            className="text-[#244B3C] font-semibold hover:text-[#C47B5A] transition"
-          >
-            Login
-          </Link>
+          {/* Logged-in User */}
+          {user ? (
+            <button
+              onClick={handleLogout}
+              className="bg-[#244B3C] text-white px-6 py-2.5 rounded-full font-semibold hover:bg-[#C47B5A] transition"
+            >
+              Logout
+            </button>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="text-[#244B3C] font-semibold hover:text-[#C47B5A] transition"
+              >
+                Login
+              </Link>
 
-          <Link
-            to="/register"
-            className="bg-[#244B3C] text-white px-6 py-2.5 rounded-full font-semibold hover:bg-[#C47B5A] transition duration-300"
-          >
-            Join Us
-          </Link>
+              <Link
+                to="/register"
+                className="bg-[#244B3C] text-white px-6 py-2.5 rounded-full font-semibold hover:bg-[#C47B5A] transition"
+              >
+                Join Us
+              </Link>
+            </>
+          )}
         </div>
 
         {/* Mobile Menu Button */}
@@ -109,7 +173,6 @@ function Navbar() {
 
             <hr className="border-gray-200" />
 
-            {/* Mobile Cart */}
             <Link
               to="/cart"
               onClick={closeMenu}
@@ -118,21 +181,32 @@ function Navbar() {
               🛒 Cart ({totalItems})
             </Link>
 
-            <Link
-              to="/login"
-              onClick={closeMenu}
-              className="text-[#244B3C] font-semibold"
-            >
-              Login
-            </Link>
+            {user ? (
+              <button
+                onClick={handleLogout}
+                className="bg-[#244B3C] text-white text-center py-3 rounded-full font-semibold hover:bg-[#C47B5A] transition"
+              >
+                Logout
+              </button>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  onClick={closeMenu}
+                  className="text-[#244B3C] font-semibold"
+                >
+                  Login
+                </Link>
 
-            <Link
-              to="/register"
-              onClick={closeMenu}
-              className="bg-[#244B3C] text-white text-center py-3 rounded-full font-semibold hover:bg-[#C47B5A] transition"
-            >
-              Join Us
-            </Link>
+                <Link
+                  to="/register"
+                  onClick={closeMenu}
+                  className="bg-[#244B3C] text-white text-center py-3 rounded-full font-semibold hover:bg-[#C47B5A] transition"
+                >
+                  Join Us
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}

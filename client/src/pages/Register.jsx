@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import API from "../services/api";
 
 function Register() {
   const navigate = useNavigate();
 
-  const [formData, setFormData] = useState({
+  const initialFormData = {
     name: "",
     email: "",
     phone: "",
@@ -15,10 +16,12 @@ function Register() {
     specialty: "",
     experience: "",
     description: "",
-  });
+  };
 
+  const [formData, setFormData] = useState(initialFormData);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -29,13 +32,12 @@ function Register() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     setMessage("");
     setError("");
 
-    // Validate password
     if (formData.password.length < 8) {
       setError("Password must contain at least 8 characters.");
       return;
@@ -46,65 +48,43 @@ function Register() {
       return;
     }
 
+    setIsLoading(true);
+
     try {
-      // Get existing registered users
-      const existingUsers = JSON.parse(
-        localStorage.getItem("stitchora-users") || "[]",
-      );
-
-      // Check whether email already exists
-      const emailExists = existingUsers.some(
-        (user) =>
-          user.email.toLowerCase() === formData.email.trim().toLowerCase(),
-      );
-
-      if (emailExists) {
-        setError("An account with this email already exists.");
-        return;
-      }
-
-      // Create user profile
-      const newUser = {
-        id: `USER-${Date.now()}`,
+      // Prepare registration data for backend
+      const userData = {
         name: formData.name.trim(),
         email: formData.email.trim().toLowerCase(),
-        phone: formData.phone,
+        phone: formData.phone.trim(),
+        password: formData.password,
         role: formData.role,
-        location: formData.location,
+        location: formData.location.trim(),
         specialty: formData.role === "ARTIST" ? formData.specialty : "",
         experience: formData.role === "ARTIST" ? formData.experience : "",
         description: formData.role === "ARTIST" ? formData.description : "",
-        status: "Active",
-        createdAt: new Date().toISOString(),
       };
 
-      // Save user profile
-      const updatedUsers = [...existingUsers, newUser];
+      // Send registration data to Express backend
+      const response = await API.post("/auth/register", userData);
 
-      localStorage.setItem("stitchora-users", JSON.stringify(updatedUsers));
+      if (response.data.success) {
+        setMessage("Registration successful! Your account has been created.");
 
-      setMessage("Registration successful! Your account has been created.");
+        setFormData(initialFormData);
 
-      // Clear form
-      setFormData({
-        name: "",
-        email: "",
-        phone: "",
-        password: "",
-        confirmPassword: "",
-        role: "CUSTOMER",
-        location: "",
-        specialty: "",
-        experience: "",
-        description: "",
-      });
+        setTimeout(() => {
+          navigate("/login");
+        }, 2000);
+      }
+    } catch (err) {
+      console.error("Registration error:", err);
 
-      setTimeout(() => {
-        navigate("/login");
-      }, 2000);
-    } catch (error) {
-      console.error("Registration error:", error);
-      setError("Unable to complete registration. Please try again.");
+      setError(
+        err.response?.data?.message ||
+          "Unable to complete registration. Please try again.",
+      );
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -119,7 +99,6 @@ function Register() {
           </p>
         </div>
 
-        {/* Messages */}
         {error && (
           <div className="mb-5 rounded-lg bg-red-100 p-3 text-sm text-red-700">
             {error}
@@ -220,7 +199,7 @@ function Register() {
             />
           </div>
 
-          {/* Artist Fields */}
+          {/* Artist Information */}
           {formData.role === "ARTIST" && (
             <div className="space-y-5 rounded-xl bg-[#F8F5EF] p-5">
               <h2 className="text-lg font-bold text-[#244B3C]">
@@ -325,9 +304,10 @@ function Register() {
           {/* Submit */}
           <button
             type="submit"
-            className="w-full rounded-lg bg-[#244B3C] py-3 font-semibold text-white transition hover:bg-[#19382D]"
+            disabled={isLoading}
+            className="w-full rounded-lg bg-[#244B3C] py-3 font-semibold text-white transition hover:bg-[#19382D] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Create Account
+            {isLoading ? "Creating Account..." : "Create Account"}
           </button>
         </form>
 

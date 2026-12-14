@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import API from "../services/api";
 
 function Checkout() {
   const { cartItems, totalPrice, clearCart } = useCart();
+
+  const navigate = useNavigate();
 
   const deliveryCharge = cartItems.length > 0 ? 50 : 0;
   const finalTotal = totalPrice + deliveryCharge;
@@ -21,8 +24,12 @@ function Checkout() {
 
   const [order, setOrder] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
-  // Handle form inputs
+  // =====================================
+  // HANDLE FORM INPUTS
+  // =====================================
+
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -30,10 +37,15 @@ function Checkout() {
       ...previous,
       [name]: value,
     }));
+
+    setError("");
   };
 
-  // Place demo order
-  const handleSubmit = (e) => {
+  // =====================================
+  // PLACE ORDER
+  // =====================================
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (cartItems.length === 0 || isSubmitting) {
@@ -41,44 +53,82 @@ function Checkout() {
     }
 
     setIsSubmitting(true);
+    setError("");
 
     try {
-      const orderDetails = {
-        orderId: `ST-${Date.now()}`,
-        customer: { ...formData },
-        products: cartItems.map((item) => ({ ...item })),
-        subtotal: totalPrice,
-        deliveryCharge,
-        total: finalTotal,
+      // Get authentication token
+      const token =
+        localStorage.getItem("stitchora-token") ||
+        sessionStorage.getItem("stitchora-token");
+
+      if (!token) {
+        setError("Your session has expired. Please log in again.");
+        return;
+      }
+
+      // Prepare products for backend
+      const products = cartItems.map((item) => ({
+        productId: String(item.id),
+        name: item.name,
+        image: item.image || "",
+        price: Number(item.price),
+        quantity: Number(item.quantity),
+        artistName: item.artistName || item.artist || "",
+      }));
+
+      // Prepare order information
+      const orderData = {
+        products,
+
+        shippingAddress: {
+          fullName: formData.fullName.trim(),
+          phone: formData.phone.trim(),
+          address: formData.address.trim(),
+          city: formData.city.trim(),
+          state: formData.state.trim(),
+          pincode: formData.pincode.trim(),
+        },
+
         paymentMethod: formData.paymentMethod,
-        orderDate: new Date().toISOString(),
-        status: "Order Placed",
       };
 
-      // Get previously saved orders
-      const savedOrders = JSON.parse(
-        localStorage.getItem("stitchora-orders") || "[]",
-      );
+      // Send order to backend
+      const response = await API.post("/orders", orderData, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
-      // Save the new order
-      localStorage.setItem(
-        "stitchora-orders",
-        JSON.stringify([orderDetails, ...savedOrders]),
-      );
+      if (!response.data.success || !response.data.order) {
+        throw new Error("Unable to place your order.");
+      }
 
-      console.log("Order Details:", orderDetails);
+      // Store actual order returned by MongoDB
+      setOrder(response.data.order);
 
-      setOrder(orderDetails);
+      // Clear cart only after successful order creation
       clearCart();
-    } catch (error) {
-      console.error("Checkout error:", error);
-      alert("Something went wrong. Please try again.");
+    } catch (err) {
+      console.error("Checkout Error:", err);
+
+      if (err.response?.status === 401) {
+        setError("Your session has expired. Please log in again.");
+      } else {
+        setError(
+          err.response?.data?.message ||
+            err.message ||
+            "Something went wrong. Please try again.",
+        );
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Order Success Screen
+  // =====================================
+  // ORDER SUCCESS SCREEN
+  // =====================================
+
   if (order) {
     return (
       <div className="min-h-screen bg-[#F8F5EF] flex items-center justify-center px-6 py-16">
@@ -100,16 +150,19 @@ function Checkout() {
             new life.
           </p>
 
-          <div className="bg-[#F8F5EF] rounded-xl p-5 text-left mb-8 space-y-3">
+          {/* Order Details */}
+          <div className="bg-[#F8F5EF] rounded-xl p-5 text-left mb-8 space-y-4">
             <div className="flex justify-between gap-3">
               <span className="text-gray-600">Order ID</span>
-              <span className="font-semibold text-[#244B3C]">
-                {order.orderId}
+
+              <span className="font-semibold text-[#244B3C] break-all text-right">
+                {order._id}
               </span>
             </div>
 
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <span className="text-gray-600">Payment Method</span>
+
               <span className="font-semibold">
                 {order.paymentMethod === "COD"
                   ? "Cash on Delivery"
@@ -117,31 +170,62 @@ function Checkout() {
               </span>
             </div>
 
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
+              <span className="text-gray-600">Payment Status</span>
+
+              <span className="font-semibold text-orange-600">
+                {order.paymentStatus}
+              </span>
+            </div>
+
+            <div className="flex justify-between gap-3">
+              <span className="text-gray-600">Order Status</span>
+
+              <span className="font-semibold text-[#244B3C]">
+                {order.orderStatus}
+              </span>
+            </div>
+
+            <hr className="border-gray-200" />
+
+            <div className="flex justify-between gap-3">
               <span className="text-gray-600">Order Total</span>
+
               <span className="font-bold text-[#244B3C]">
-                ₹{order.total.toLocaleString("en-IN")}
+                ₹{Number(order.totalAmount).toLocaleString("en-IN")}
               </span>
             </div>
           </div>
 
           <p className="text-sm text-gray-500 mb-6">
-            This is a demo order confirmation. Your order has not yet been saved
-            to a database or sent for delivery.
+            Your order has been saved successfully in Stitchora. You can view
+            your order history from your account.
           </p>
 
-          <Link
-            to="/shop"
-            className="inline-block bg-[#244B3C] text-white px-8 py-3 rounded-full font-semibold hover:bg-[#C47B5A] transition"
-          >
-            Continue Shopping
-          </Link>
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <Link
+              to="/my-orders"
+              className="bg-[#244B3C] text-white px-6 py-3 rounded-full font-semibold hover:bg-[#C47B5A] transition"
+            >
+              View My Orders
+            </Link>
+
+            <Link
+              to="/shop"
+              className="border border-[#244B3C] text-[#244B3C] px-6 py-3 rounded-full font-semibold hover:bg-[#F8F5EF] transition"
+            >
+              Continue Shopping
+            </Link>
+          </div>
         </div>
       </div>
     );
   }
 
-  // Empty Cart Screen
+  // =====================================
+  // EMPTY CART SCREEN
+  // =====================================
+
   if (cartItems.length === 0) {
     return (
       <div className="min-h-screen bg-[#F8F5EF] flex flex-col items-center justify-center px-6">
@@ -164,6 +248,10 @@ function Checkout() {
       </div>
     );
   }
+
+  // =====================================
+  // MAIN CHECKOUT PAGE
+  // =====================================
 
   return (
     <div className="min-h-screen bg-[#F8F5EF]">
@@ -340,6 +428,7 @@ function Checkout() {
                   </h2>
 
                   <div className="space-y-4">
+                    {/* Cash on Delivery */}
                     <label className="flex items-center gap-4 border border-gray-300 rounded-xl p-5 cursor-pointer hover:border-[#244B3C]">
                       <input
                         type="radio"
@@ -360,12 +449,13 @@ function Checkout() {
                       </div>
                     </label>
 
+                    {/* UPI Demo */}
                     <label className="flex items-center gap-4 border border-gray-300 rounded-xl p-5 cursor-pointer hover:border-[#244B3C]">
                       <input
                         type="radio"
                         name="paymentMethod"
-                        value="UPI"
-                        checked={formData.paymentMethod === "UPI"}
+                        value="ONLINE"
+                        checked={formData.paymentMethod === "ONLINE"}
                         onChange={handleChange}
                       />
 
@@ -375,7 +465,8 @@ function Checkout() {
                         </p>
 
                         <p className="text-sm text-gray-500">
-                          Demo selection only. No payment will be processed.
+                          Demo selection only. No actual payment will be
+                          processed.
                         </p>
                       </div>
                     </label>
@@ -424,11 +515,13 @@ function Checkout() {
                 <div className="space-y-4">
                   <div className="flex justify-between text-gray-600">
                     <span>Subtotal</span>
+
                     <span>₹{totalPrice.toLocaleString("en-IN")}</span>
                   </div>
 
                   <div className="flex justify-between text-gray-600">
                     <span>Delivery</span>
+
                     <span>₹{deliveryCharge}</span>
                   </div>
 
@@ -436,9 +529,29 @@ function Checkout() {
 
                   <div className="flex justify-between text-lg font-bold text-[#244B3C]">
                     <span>Total</span>
+
                     <span>₹{finalTotal.toLocaleString("en-IN")}</span>
                   </div>
                 </div>
+
+                {/* Error Message */}
+                {error && (
+                  <div
+                    role="alert"
+                    className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-4 mt-6 text-sm"
+                  >
+                    {error}
+
+                    {error.includes("log in") && (
+                      <Link
+                        to="/login"
+                        className="block font-semibold underline mt-2"
+                      >
+                        Go to Login
+                      </Link>
+                    )}
+                  </div>
+                )}
 
                 {/* Place Order */}
                 <button
@@ -446,7 +559,7 @@ function Checkout() {
                   disabled={isSubmitting}
                   className="w-full bg-[#244B3C] text-white py-4 rounded-lg font-semibold mt-8 hover:bg-[#C47B5A] transition disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  {isSubmitting ? "Processing..." : "Place Order"}
+                  {isSubmitting ? "Placing Order..." : "Place Order"}
                 </button>
 
                 <Link
